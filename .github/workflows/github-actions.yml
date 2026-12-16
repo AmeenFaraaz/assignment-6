@@ -1,70 +1,57 @@
 name: assignment-test
+# Runs on GitHub's own servers instead of a self-hosted runner
 on:
     push:
         tags-ignore:
             - '*'
         branches:
             - '*'
+    workflow_dispatch:
 jobs:
-      full-test:
-        runs-on: self-hosted
+    full-test:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 360
         steps:
+          - name: Free disk space
+            run: |
+              sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache
+              sudo docker image prune -af
+              df -h /
+          - name: Allow user namespaces for bitbake
+            run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           - uses: actions/checkout@v7
             with:
-              clean: false
               submodules: 'recursive'
-            env:
-            # This forces Git to accept the parent repository and all submodules as safe,
-            # overriding the temporary HOME sandbox behavior.
-              GIT_CONFIG_COUNT: 2
-              GIT_CONFIG_KEY_0: safe.directory
-              GIT_CONFIG_VALUE_0: '${{ github.workspace }}'
-              GIT_CONFIG_KEY_1: safe.directory
-              GIT_CONFIG_VALUE_1: '${{ github.workspace }}/*'
-          # Only needed for private repositories, remove this step and the cleanup
-          # step below when using https with public repositories
-          - uses: ./.github/actions/ssh-key
+          # Keep downloads and build results so a second run can resume
+          - uses: actions/cache/restore@v4
             with:
-              ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+              path: /home/runner/yocto-cache
+              key: yocto-${{ github.run_id }}-${{ github.run_attempt }}
+              restore-keys: yocto-
           - name: Run build
-            timeout-minutes: 600
+            timeout-minutes: 310
             run: |
-              docker_args=()
-
-              if [[ -n "${DL_DIR:-}" ]]; then
-                echo "Using DL_DIR=${DL_DIR}"
-                docker_args+=(
-                  -e "DL_DIR=${DL_DIR}"
-                  -v "${DL_DIR}:${DL_DIR}"
-                )
-              fi
-
-              if [[ -n "${SSTATE_DIR:-}" ]]; then
-                echo "Using SSTATE_DIR=${SSTATE_DIR}"
-                docker_args+=(
-                  -e "SSTATE_DIR=${SSTATE_DIR}"
-                  -v "${SSTATE_DIR}:${SSTATE_DIR}"
-                )
-              fi
-
+              mkdir -p /home/runner/yocto-cache/downloads /home/runner/yocto-cache/sstate
+              chmod -R a+rwX /home/runner/yocto-cache
               docker run --rm \
-                 "${docker_args[@]}" \
-                 ${SSH_DOCKER_ARGS:-} \
+                 -e DL_DIR=/home/runner/yocto-cache/downloads \
+                 -e SSTATE_DIR=/home/runner/yocto-cache/sstate \
+                 -v /home/runner/yocto-cache:/home/runner/yocto-cache \
                  -v ${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE} \
                  cuaesd/aesd-autotest:26-assignment6-yocto \
                  --workdir=${GITHUB_WORKSPACE} \
                  ./build.sh
-          - uses: ./.github/actions/ssh-key
-            if: always()
-            with:
-              cleanup: 'true'
           - name: Run full test
             timeout-minutes: 15
             run: |
-              # The build already completed in the previous step, only validate here
               docker run --rm \
                  -e SKIP_BUILD=1 \
                  -v ${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE} \
                  cuaesd/aesd-autotest:26-assignment6-yocto \
                  --workdir=${GITHUB_WORKSPACE} \
                  ./full-test.sh
+          - uses: actions/cache/save@v4
+            if: always()
+            with:
+              path: /home/runner/yocto-cache
+              key: yocto-${{ github.run_id }}-${{ github.run_attempt }}

@@ -5,7 +5,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 # Replace both values with your assignment 3 repository and commit hash.
 # For a private repository use:
 # SRC_URI = "git://git@github.com/cu-ecen-aeld/YOUR-REPO.git;protocol=ssh;nobranch=1"
-SRC_URI = "git://git@github.com/AmeenFaraaz/assignment-3.git;protocol=ssh;nobranch=1"
+SRC_URI = "git://github.com/AmeenFaraaz/assignment-3.git;protocol=https;nobranch=1"
 SRCREV = "fb93e937283ee18a61ab5fefdb8afc0c0fe0083e"
 
 PV = "1.0+git"
